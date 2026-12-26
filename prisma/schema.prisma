@@ -1,0 +1,149 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  PARAVET
+  FARMER
+}
+
+enum GoatStatus {
+  ACTIVE
+  SOLD
+  DEAD
+}
+
+enum GoatSex {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum ScheduledDoseStatus {
+  PENDING
+  GIVEN
+  CANCELLED
+}
+
+model User {
+  id               String              @id @default(uuid()) @db.Uuid
+  name             String
+  mobileNumber     String              @unique
+  email            String?             @unique
+  passwordHash     String
+  role             Role
+  villageId        String?             @db.Uuid
+  village          Village?            @relation("FarmerVillage", fields: [villageId], references: [id], onDelete: SetNull)
+  assignedVillages VillageAssignment[]
+  goats            Goat[]
+  vaccinations     Vaccination[]       @relation("RecordedVaccinations")
+  refreshTokens    RefreshToken[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([role])
+}
+
+model Village {
+  id          String              @id @default(uuid()) @db.Uuid
+  name        String              @unique
+  farmers     User[]              @relation("FarmerVillage")
+  assignments VillageAssignment[]
+  createdAt   DateTime            @default(now())
+}
+
+model VillageAssignment {
+  userId     String   @db.Uuid
+  villageId  String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  village    Village  @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([userId, villageId])
+  @@index([villageId])
+}
+
+model Goat {
+  id                   String        @id @default(uuid()) @db.Uuid
+  tagNumber            String        @unique
+  breed                String
+  sex                  GoatSex
+  dateOfBirth          DateTime      @db.Date
+  status               GoatStatus    @default(ACTIVE)
+  lastVaccinationAt    DateTime?
+  nextVaccinationDueAt DateTime?
+  ownerId              String        @db.Uuid
+  owner                User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  vaccinations         Vaccination[]
+  scheduledDoses       ScheduledDose[]
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([ownerId, status])
+}
+
+model VaccineRule {
+  id                    String          @id @default(uuid()) @db.Uuid
+  vaccineName           String          @unique
+  firstDoseDaysAfterBirth Int
+  repeatDaysAfterDose   Int
+  scheduledDoses        ScheduledDose[]
+  createdAt             DateTime        @default(now())
+}
+
+model ScheduledDose {
+  id             String              @id @default(uuid()) @db.Uuid
+  goatId         String              @db.Uuid
+  goat           Goat                @relation(fields: [goatId], references: [id], onDelete: Cascade)
+  vaccineRuleId  String              @db.Uuid
+  vaccineRule    VaccineRule         @relation(fields: [vaccineRuleId], references: [id], onDelete: Restrict)
+  dueAt          DateTime            @db.Date
+  status         ScheduledDoseStatus @default(PENDING)
+  givenVaccinationId String? @unique @db.Uuid
+  givenVaccination Vaccination? @relation("ScheduledDoseVaccination", fields: [givenVaccinationId], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([goatId, status, dueAt])
+  @@index([vaccineRuleId])
+}
+
+model Vaccination {
+  id             String    @id @default(uuid()) @db.Uuid
+  clientRecordId String    @unique
+  vaccineName    String
+  givenAt        DateTime
+  nextDueAt      DateTime?
+  goatId         String    @db.Uuid
+  goat           Goat      @relation(fields: [goatId], references: [id], onDelete: Cascade)
+  recordedById   String    @db.Uuid
+  recordedBy     User      @relation("RecordedVaccinations", fields: [recordedById], references: [id], onDelete: Restrict)
+  scheduledDose  ScheduledDose? @relation("ScheduledDoseVaccination")
+  createdAt      DateTime  @default(now())
+
+  @@index([goatId, givenAt])
+  @@index([nextDueAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
